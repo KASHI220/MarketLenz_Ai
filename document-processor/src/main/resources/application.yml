@@ -1,0 +1,16 @@
+spring:
+  kafka:
+    bootstrap-servers: "${KAFKA_BOOTSTRAP:localhost:9094}"
+    consumer:
+      group-id: marketlenz-document-processor
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "*"
+        spring.json.use.type.headers: false
+        spring.json.value.default.type: com.marketlenz.processor.event.DocumentUploadedEvent
+  datasource:
+    url: "${DOCUMENT_DB_URL:jdbc:postgresql://localhost:5433/marketlenz}"
+    username: "${POSTGRES_USER:marketlenz}"
+    password: "${POSTGRES_PASSWORD:change_me}"

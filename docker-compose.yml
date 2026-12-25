@@ -1,0 +1,123 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-marketlenz}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+      POSTGRES_DB: marketlenz
+    ports: ["5433:5432"]
+    volumes: ["postgres_data:/var/lib/postgresql/data", "./infrastructure/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-marketlenz} -d marketlenz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  mongo:
+    image: mongo:7
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-marketlenz}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-change_me}
+    ports: ["27017:27017"]
+    volumes: ["mongo_data:/data/db"]
+  kafka:
+    image: apache/kafka:3.9.1
+    hostname: kafka
+    ports: ["9094:9094"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-marketlenz}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change_me_minio}
+    ports: ["9000:9000", "9001:9001"]
+    volumes: ["minio_data:/data"]
+  auth-service:
+    profiles: ["apps"]
+    build: ./auth-service
+    env_file: .env
+    environment:
+      AUTH_DB_URL: jdbc:postgresql://postgres:5432/marketlenz
+      POSTGRES_USER: ${POSTGRES_USER:-marketlenz}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+    depends_on: [postgres]
+    ports: ["8081:8081"]
+  workspace-service:
+    profiles: ["apps"]
+    build: ./workspace-service
+    env_file: .env
+    environment: { WORKSPACE_DB_URL: jdbc:postgresql://postgres:5432/marketlenz }
+    depends_on: [postgres]
+    ports: ["8082:8082"]
+  chat-service:
+    profiles: ["apps"]
+    build: ./chat-service
+    env_file: .env
+    environment:
+      WORKSPACE_DB_URL: jdbc:postgresql://postgres:5432/marketlenz
+      CHAT_MONGO_URI: "mongodb://${MONGO_INITDB_ROOT_USERNAME:-marketlenz}:${MONGO_INITDB_ROOT_PASSWORD:-change_me}@mongo:27017/marketlenz_chat?authSource=admin"
+    depends_on: [mongo, postgres]
+    ports: ["8083:8083"]
+  document-service:
+    profiles: ["apps"]
+    build: ./document-service
+    env_file: .env
+    environment:
+      DOCUMENT_DB_URL: jdbc:postgresql://postgres:5432/marketlenz
+      KAFKA_BOOTSTRAP: kafka:9092
+      MINIO_ENDPOINT: http://minio:9000
+    depends_on: [postgres, kafka, minio]
+    ports: ["8084:8084"]
+  document-processor:
+    profiles: ["apps"]
+    build: ./document-processor
+    env_file: .env
+    environment:
+      DOCUMENT_DB_URL: jdbc:postgresql://postgres:5432/marketlenz
+      KAFKA_BOOTSTRAP: kafka:9092
+      MINIO_ENDPOINT: http://minio:9000
+    depends_on: [postgres, kafka, minio]
+  ai-service:
+    profiles: ["apps"]
+    build: ./ai-service
+    env_file: .env
+    environment: { AI_DB_URL: jdbc:postgresql://postgres:5432/marketlenz }
+    depends_on: [postgres]
+    ports: ["8085:8085"]
+  analytics-service:
+    profiles: ["apps"]
+    build: ./analytics-service
+    env_file: .env
+    environment: { MINIO_ENDPOINT: http://minio:9000 }
+    depends_on: [minio]
+    ports: ["8000:8000"]
+  gateway-service:
+    profiles: ["apps"]
+    build: ./gateway-service
+    env_file: .env
+    environment:
+      AUTH_SERVICE_URL: http://auth-service:8081
+      WORKSPACE_SERVICE_URL: http://workspace-service:8082
+      CHAT_SERVICE_URL: http://chat-service:8083
+      DOCUMENT_SERVICE_URL: http://document-service:8084
+      AI_SERVICE_URL: http://ai-service:8085
+      ANALYTICS_SERVICE_URL: http://analytics-service:8000
+    depends_on: [auth-service, workspace-service, chat-service, document-service, ai-service, analytics-service]
+    ports: ["8080:8080"]
+volumes:
+  postgres_data:
+  mongo_data:
+  minio_data:

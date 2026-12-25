@@ -1,0 +1,12 @@
+server:
+  port: 8083
+spring:
+  datasource:
+    url: "${WORKSPACE_DB_URL:jdbc:postgresql://localhost:5433/marketlenz}"
+    username: "${POSTGRES_USER:marketlenz}"
+    password: "${POSTGRES_PASSWORD:change_me}"
+  data:
+    mongodb:
+      uri: "${CHAT_MONGO_URI:mongodb://marketlenz:change_me@localhost:27017/marketlenz_chat?authSource=admin}"
+jwt:
+  secret: "${JWT_SECRET}"
