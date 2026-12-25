@@ -1,0 +1,9 @@
+server:
+  port: 8085
+spring:
+  datasource:
+    url: "${AI_DB_URL:jdbc:postgresql://localhost:5433/marketlenz}"
+    username: "${POSTGRES_USER:marketlenz}"
+    password: "${POSTGRES_PASSWORD:change_me}"
+jwt:
+  secret: "${JWT_SECRET}"
